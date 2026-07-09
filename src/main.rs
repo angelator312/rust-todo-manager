@@ -19,7 +19,8 @@ use crate::{
     app::{App, CurrentScreen, CurrentlyEditing},
     ui::ui,
 };
-fn main() -> Result<(), Box<dyn Error>> {
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
     // setup terminal
     enable_raw_mode()?;
     let mut stderr = io::stderr(); // This is a special case. Normally using stdout is fine
@@ -32,12 +33,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     if std::env::args().len() > 1 {
         let args_last = std::env::args().last();
         if let Some(arg) = args_last {
-            if let Err(e) = app.load(arg.clone()) {
+            if let Err(e) = app.load(arg.clone()).await {
                 let _ = notifications::warning("Load", &format!("Could not open '{}': {}", arg, e));
             }
         }
     }
-    let res = run_app(&mut terminal, &mut app);
+    let res = run_app(&mut terminal, &mut app).await;
 
     // restore terminal
     disable_raw_mode()?;
@@ -55,7 +56,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     Ok(())
 }
-fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::Result<bool>
+async fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::Result<bool>
 where
     io::Error: From<B::Error>,
 {
@@ -150,7 +151,7 @@ where
                 CurrentScreen::Exiting { for_quit } => match key.code {
                     KeyCode::Enter | KeyCode::Char('s') => {
                         if !app.text_input.is_empty() {
-                            if let Ok(_) = app.save(app.text_input.clone()) {
+                            if let Ok(_) = app.save(app.text_input.clone()).await {
                                 app.current_screen = CurrentScreen::Main;
                                 if for_quit {
                                     return Ok(true);
@@ -185,7 +186,7 @@ where
                         app.current_screen = CurrentScreen::Main;
                     }
                     KeyCode::Enter => {
-                        let anem = app.load(app.text_input.clone());
+                        let anem = app.load(app.text_input.clone()).await;
                         match anem {
                             Ok(_) => app.current_screen = CurrentScreen::Main,
                             Err(_) => {} //dont do anything its handled somewhere else

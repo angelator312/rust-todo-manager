@@ -4,6 +4,7 @@ use ratatui_textarea::TextArea;
 use serde::{Deserialize, Serialize};
 
 use crate::notify_error;
+use crate::s3::{get_file_from_bucket, set_file_from_bucket};
 use crate::todo::{Todo03, TodoNode};
 use crate::{config::Config, notifications, todo::Todo};
 use std::collections::BTreeMap;
@@ -219,7 +220,8 @@ impl App {
             Ok(str)
         }
     }
-    pub(crate) fn save(&mut self, str: String) -> Result<(), String> {
+
+    pub(crate) async fn save(&mut self, str: String) -> Result<(), String> {
         let str = self
             .resolve_path(str)
             .map_err(|e| notify_error!("Path error", "{}", e))?;
@@ -230,14 +232,27 @@ impl App {
             version: VERSION_NOW.into(),
         })
         .map_err(|e| notify_error!("Save failed", "Failed to serialize todos: {}", e))?;
-        let mut file = File::create(&str)
-            .map_err(|e| notify_error!("Save failed", "Could not create file '{}': {}", str, e))?;
-        file.write_all(json.as_bytes())
-            .map_err(|e| notify_error!("Save failed", "Could not write to '{}': {}", str, e))?;
+        if str.contains("://") {
+            set_file_from_bucket(&self.config, str.clone(), json)
+                .await
+                .map_err(|e| {
+                    let _ = notifications::warning(
+                        "Bucket error",
+                        &format!("Could not resolve '{}' '{}'", str.clone(), e),
+                    );
+                    e
+                })?;
+        } else {
+            let mut file = File::create(&str).map_err(|e| {
+                notify_error!("Save failed", "Could not create file '{}': {}", str, e)
+            })?;
+            file.write_all(json.as_bytes())
+                .map_err(|e| notify_error!("Save failed", "Could not write to '{}': {}", str, e))?;
+        }
         Ok(())
     }
 
-    pub(crate) fn load(&mut self, str: String) -> Result<(), String> {
+    pub(crate) async fn load(&mut self, str: String) -> Result<(), String> {
         let raw_path = str.clone();
         let str = self.resolve_path(str).map_err(|e| {
             let _ =
@@ -245,8 +260,21 @@ impl App {
             e
         })?;
         self.loaded_file = str.clone();
-        let contents = fs::read_to_string(&str)
-            .map_err(|e| notify_error!("Load failed", "Could not read '{}': {}", str, e))?;
+        let contents: String;
+        if str.contains("://") {
+            contents = get_file_from_bucket(&self.config, str.clone())
+                .await
+                .map_err(|e| {
+                    let _ = notifications::warning(
+                        "Bucket error",
+                        &format!("Could not resolve '{}' '{}'", raw_path, e),
+                    );
+                    e
+                })?;
+        } else {
+            contents = fs::read_to_string(&str)
+                .map_err(|e| notify_error!("Load failed", "Could not read '{}': {}", str, e))?;
+        }
         self.id_of_now_root = "0".to_owned(); //root
         self.idx_of_now_selected = 0;
         let ver = detect_version(&contents)?;
