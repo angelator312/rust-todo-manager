@@ -14,6 +14,7 @@ mod help;
 mod notifications;
 mod todo;
 mod ui;
+mod s3;
 use crate::{
     app::{App, CurrentScreen, CurrentlyEditing},
     ui::ui,

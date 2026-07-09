@@ -5,12 +5,21 @@ use std::fs;
 use std::path::PathBuf;
 
 /// Maps project alias → path to todo file
+#[derive(Debug, Serialize, Deserialize, Default, Clone)]
+pub(crate) struct OneBucket{
+    pub base_url:String,
+    pub access_key:String,
+    pub security_key:String,
+    pub bucket_name:String,
+}
 pub type ProjectShortcuts = BTreeMap<String, String>;
+pub(crate) type Buckets = BTreeMap<String,OneBucket>;
 
 #[derive(Debug, Serialize, Deserialize, Default, Clone)]
 pub struct Config {
     #[serde(default)]
     pub projects: ProjectShortcuts,
+    pub buckets: Buckets,
 }
 
 impl Config {
@@ -55,9 +64,14 @@ impl Config {
         self.projects.get(alias)
     }
 
+
     /// List all project aliases
     pub fn list_projects(&self) -> Vec<&String> {
         self.projects.keys().collect()
+    }
+
+    pub fn get_bucket(&self, alias: &str) -> Option<&OneBucket> {
+        self.buckets.get(alias)
     }
 
     /// Standard config path: ~/.config/todo-manager/config.json

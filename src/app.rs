@@ -111,9 +111,7 @@ impl App {
             is_new: false,
             config: match Config::load() {
                 Ok(it) => it,
-                Err(_) => Config {
-                    projects: { BTreeMap::new() },
-                },
+                Err(_) => Config::default(),
             },
             loaded_file: String::new(),
             path_to_now_todo: vec![],
